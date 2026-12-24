@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>Brain counts</title>
+<meta name="description" content="How many notes each group of your brain holds.">
+<style>
+  body{margin:0;padding:10px 12px;font:12px system-ui,sans-serif;color:#c9cfdc;background:#151922}
+  h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8b93a7;margin:0 0 8px}
+  div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #232937}
+</style>
+</head>
+<body>
+<h2>Brain counts</h2>
+<main>Waiting for ZER0…</main>
+<script>
+// ZER0 sends {type:'zer0', vault, notes, groups:[{name,count}], activity:[{time,text}]}.
+addEventListener('message', e => {
+  if (e.data?.type !== 'zer0') return
+  const rows = [...e.data.groups, { name: 'All notes', count: e.data.notes }]
+  document.querySelector('main').replaceChildren(...rows.map(g => {
+    const row = document.createElement('div')
+    row.append(Object.assign(document.createElement('span'), { textContent: g.name }), Object.assign(document.createElement('b'), { textContent: g.count }))
+    return row
+  }))
+})
+</script>
+</body>
+</html>

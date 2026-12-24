@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# The zer0 command on the server.
+set -euo pipefail
+usage() {
+  cat <<'T'
+zer0 connect   Give ZER0 a private https address through Tailscale
+zer0 proxy NAME IP   Use your own reverse proxy, such as Nginx Proxy Manager at that IP
+zer0 proxy off       Stop using it
+zer0 code      Show the setup code for the first password
+zer0 voice     Download the voice files if any are missing
+zer0 speed     Time how fast this server speaks and hears
+zer0 status    Is it running, which version, and at what address
+zer0 logs      The last 50 log lines
+zer0 restart   Restart ZER0
+T
+}
+[ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
+names() { grep '^ZER0_HOSTS=' /etc/zer0.env | cut -d= -f2 | tr ',' '\n' | grep -vE '^(127\.0\.0\.1|localhost)$' || true; }
+setting() { # NAME VALUE: set one line in /etc/zer0.env
+  if grep -q "^$1=" /etc/zer0.env; then sed -i "s|^$1=.*|$1=$2|" /etc/zer0.env; else echo "$1=$2" >> /etc/zer0.env; fi
+}
+running() {
+  for _ in $(seq 30); do curl -fs -m 2 http://127.0.0.1:8460/api/auth >/dev/null && return 0; sleep 1; done
+  return 1
+}
+address() { grep '^ZER0_HOSTS=' /etc/zer0.env | cut -d= -f2 | tr ',' '\n' | grep -vE '^(127\.0\.0\.1|localhost)$' | head -1 || true; }
+case "${1:-}" in
+  connect)
+    if ! command -v tailscale >/dev/null; then
+      echo "Installing Tailscale from tailscale.com"
+      curl -fsSL https://tailscale.com/install.sh | sh
+    fi
+    [ -e /dev/net/tun ] || { echo "This container can't use /dev/net/tun yet. See the ZER0 install steps."; exit 1; }
+    tailscale up --hostname=zer0
+    host="$(tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip(".").lower())')"
+    [ -n "$host" ] || { echo "Turn on MagicDNS in the Tailscale admin page, then run this again."; exit 1; }
+    tailscale serve --bg 8460
+    setting ZER0_HOSTS "127.0.0.1,localhost,$({ names | grep -v '\.ts\.net$' || true; echo "$host"; } | paste -sd,)"
+    systemctl restart zer0
+    echo "Open https://$host on a device that is signed in to your Tailscale."
+    echo "The first password needs the code from: zer0 code" ;;
+  proxy)
+    cp -p /etc/zer0.env /etc/zer0.env.before
+    if [ "${2:-}" = off ]; then
+      setting ZER0_LISTEN 127.0.0.1
+      setting ZER0_PROXY ""
+      setting ZER0_HOSTS "$({ printf '127.0.0.1\nlocalhost\n'; names | grep '\.ts\.net$' || true; } | paste -sd,)"
+    else
+      name="$(printf %s "${2:-}" | tr 'A-Z' 'a-z')" ip="${3:-}"
+      [[ "$name" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || { echo "Give the name, for example: zer0 proxy zer0.example.com 192.168.1.10"; exit 1; }
+      python3 -c 'import ipaddress, sys; a = ipaddress.ip_address(sys.argv[1]); sys.exit(not a.is_private or a.is_loopback or a.is_unspecified)' "$ip" 2>/dev/null \
+        || { echo "The proxy needs one private address, for example 192.168.1.10."; exit 1; }
+      setting ZER0_LISTEN 0.0.0.0
+      setting ZER0_PROXY "$ip"
+      setting ZER0_HOSTS "$({ printf '127.0.0.1\nlocalhost\n'; names | grep '\.ts\.net$' || true; echo "$name"; } | paste -sd,)"
+    fi
+    systemctl restart zer0
+    if running; then rm -f /etc/zer0.env.before
+    else
+      mv /etc/zer0.env.before /etc/zer0.env; systemctl restart zer0
+      echo "ZER0 did not start with that, so the old settings are back. See: zer0 logs"; exit 1
+    fi
+    if [ "${2:-}" = off ]; then echo "Your proxy can't reach ZER0 any more."
+    else echo "Only $ip can reach ZER0 on port 8460. Forward https://$name to http://$(hostname -I | awk '{print $1}'):8460"; fi ;;
+  voice|speed)
+    module=zer0.models; [ "$1" = voice ] || module=zer0.voice
+    cd /opt/zer0/app/server
+    runuser -u zer0 -- env HOME=/var/lib/zer0 ZER0_DATA=/var/lib/zer0/data PYTHONDONTWRITEBYTECODE=1 /opt/zer0/venv/bin/python -m "$module"
+    [ "$1" = speed ] || systemctl restart zer0 ;;
+  code)
+    f=/var/lib/zer0/data/setup-code.txt
+    if [ -f "$f" ]; then cat "$f"; echo
+    elif [ -f /var/lib/zer0/data/auth.json ]; then echo "Not needed: ZER0 already has a password."
+    else echo "Run zer0 connect or zer0 proxy first."; fi ;;
+  status)
+    systemctl is-active zer0 || true
+    echo "Version: $(cat /opt/zer0/app/VERSION 2>/dev/null || echo unknown)"
+    if [ -n "$(address)" ]; then names | sed 's|^|Address: https://|'; else echo "Address: none yet, run zer0 connect or zer0 proxy"; fi
+    proxy="$(grep '^ZER0_PROXY=' /etc/zer0.env | cut -d= -f2 || true)"
+    [ -z "$proxy" ] || echo "Proxy: only $proxy may connect" ;;
+  logs) journalctl -u zer0 -n 50 --no-pager ;;
+  restart) systemctl restart zer0 ;;
+  *) usage ;;
+esac

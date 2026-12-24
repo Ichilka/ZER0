@@ -1,0 +1,25 @@
+[Unit]
+Description=ZER0
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=zer0
+Group=zer0
+Environment=ZER0_LISTEN=127.0.0.1
+EnvironmentFile=/etc/zer0.env
+WorkingDirectory=/var/lib/zer0
+ExecStart=/opt/zer0/venv/bin/python -m uvicorn zer0.app:app --app-dir /opt/zer0/app/server --host ${ZER0_LISTEN} --port 8460 --no-proxy-headers
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/zer0
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

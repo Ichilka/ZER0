@@ -1,0 +1,13 @@
+.venv/
+node_modules/
+dist/
+release/
+__pycache__/
+.pytest_cache/
+# runtime data, never committed
+.data/
+.zer0/
+.env*
+.credentials.json
+*.log
+*.db

@@ -1,0 +1,46 @@
+{
+  "colorGroups": [
+    {
+      "query": "path:\"Home Lab\"",
+      "color": {
+        "a": 1,
+        "rgb": 6003967
+      }
+    },
+    {
+      "query": "path:\"Garden\"",
+      "color": {
+        "a": 1,
+        "rgb": 4116366
+      }
+    },
+    {
+      "query": "path:\"Projects\"",
+      "color": {
+        "a": 1,
+        "rgb": 10980346
+      }
+    },
+    {
+      "query": "path:\"Personal\"",
+      "color": {
+        "a": 1,
+        "rgb": 16020150
+      }
+    },
+    {
+      "query": "path:\"Cooking\"",
+      "color": {
+        "a": 1,
+        "rgb": 16098596
+      }
+    },
+    {
+      "query": "path:\"Learning\"",
+      "color": {
+        "a": 1,
+        "rgb": 16436245
+      }
+    }
+  ]
+}
