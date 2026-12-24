@@ -9,6 +9,7 @@ jobs:
         with: { python-version: "3.13" }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng
       - run: pip install -r server/requirements-dev.txt -c server/constraints.txt
       - run: npm ci && npm run build
         working-directory: web
